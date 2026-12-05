@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project GIZMO UI</title>
+  <style>
+    body {
+      margin: 0;
+      background: #0b1020;
+      color: #f8fafc;
+      font-family: system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      gap: 20px;
+    }
+    .face {
+      width: 260px;
+      height: 150px;
+      background: #111827;
+      border: 3px solid #38bdf8;
+      border-radius: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 40px;
+    }
+    .eye {
+      width: 42px;
+      height: 58px;
+      background: #38bdf8;
+      border-radius: 14px;
+    }
+    .status {
+      color: #cbd5e1;
+      font-size: 1rem;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #38bdf8;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="face">
+    <div class="eye"></div>
+    <div class="eye"></div>
+  </div>
+  <div class="status" id="status">GIZMO Ready — School Science Exhibition 2027</div>
+  <div class="controls">
+    <button onclick="document.getElementById('status').textContent='Listening via Gemini API...'">Listen</button>
+    <button onclick="document.getElementById('status').textContent='Scanning target with Offline YOLOv8...'">Scan</button>
+    <button onclick="document.getElementById('status').textContent='Engaging Ackermann steering & robotic arm...'">Retrieve</button>
+  </div>
+</body>
+</html>

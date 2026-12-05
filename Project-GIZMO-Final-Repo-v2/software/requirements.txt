@@ -1,0 +1,6 @@
+opencv-python-headless
+ultralytics
+google-genai
+flask
+adafruit-circuitpython-servokit
+RPi.GPIO

@@ -1,0 +1,46 @@
+#VRML_SIM R2023b utf8
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2023b/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2023b/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2023b/projects/objects/floors/protos/RectangleArena.proto"
+
+WorldInfo {
+  title "Project GIZMO 3D Arena"
+}
+Viewpoint {
+  orientation -0.35 0.90 0.25 1.15
+  position 1.35 1.15 0.95
+}
+TexturedBackground {}
+TexturedBackgroundLight {}
+RectangleArena {
+  floorSize 3 3
+}
+DEF TARGET_BOTTLE Solid {
+  translation 0.45 0 0.06
+  children [
+    Shape {
+      appearance PBRAppearance { baseColor 0.1 0.7 0.95 roughness 0.3 }
+      geometry Cylinder { height 0.12 radius 0.03 }
+    }
+  ]
+  boundingObject Cylinder { height 0.12 radius 0.03 }
+  physics Physics { density 300 }
+}
+Robot {
+  translation 0 0 0.05
+  name "GIZMO_Rover"
+  controller "gizmo_webots_controller"
+  children [
+    Shape {
+      appearance PBRAppearance { baseColor 0.12 0.16 0.25 roughness 0.4 }
+      geometry Box { size 0.26 0.18 0.06 }
+    }
+    Camera {
+      translation 0.13 0 0.06
+      width 640
+      height 360
+    }
+  ]
+  boundingObject Box { size 0.26 0.18 0.06 }
+  physics Physics {}
+}

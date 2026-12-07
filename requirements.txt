@@ -1,6 +1,0 @@
-flask
-opencv-python-headless
-ultralytics
-google-genai
-adafruit-circuitpython-servokit
-RPi.GPIO

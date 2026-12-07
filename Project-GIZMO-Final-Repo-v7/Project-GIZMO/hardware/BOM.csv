@@ -1,0 +1,14 @@
+Item,Part Name,Specification,Quantity,Power Rail,Connection
+1,Raspberry Pi,Raspberry Pi 4 Model B (4GB) or 3B+,1,5V Power Bank,USB-C Power + HDMI + USB
+2,Servo Driver,PCA9685 16-Channel I2C PWM Driver,1,3.3V Logic + 5V UBEC,Pi Pins 1/3/5/6 (I2C)
+3,Motor Driver,L298N Dual H-Bridge Driver,1,11.1V Drone Li-Po,Pi GPIO 17/27/22/23/12/13
+4,Steering Servo,MG996R Metal Gear 180-deg Servo,1,5V UBEC via PCA9685,PCA9685 Channel 0
+5,Arm Base Servo,MG996R Metal Gear 180-deg Servo,1,5V UBEC via PCA9685,PCA9685 Channel 1
+6,Arm Shoulder Servo,MG996R Metal Gear 180-deg Servo,1,5V UBEC via PCA9685,PCA9685 Channel 2
+7,Arm Elbow Servo,MG996R Metal Gear 180-deg Servo,1,5V UBEC via PCA9685,PCA9685 Channel 3
+8,Gripper Servo,SG90 or MG90S Micro Servo,1,5V UBEC via PCA9685,PCA9685 Channel 4
+9,Rear Drive Motors,12V DC Geared Motors (250 RPM),2,11.1V Li-Po via L298N,L298N OUT1-4
+10,Compute Battery,5V 3A Power Bank (10000mAh),1,Compute Rail,Pi + Touchscreen
+11,Actuator Battery,3S 11.1V Drone Li-Po + 5V/5A UBEC,1,Actuator Rail,L298N + PCA9685 V+
+12,Touchscreen,5-inch or 7-inch HDMI+USB Touchscreen,1,Compute Rail,Pi Micro-HDMI0 + USB
+13,Camera & Audio,USB Webcam + USB Mic + Mini Speaker,1,Compute Rail,Pi USB Ports + 3.5mm Jack

@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project GIZMO — Robot Face & Control</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #111827;
+      --border: #1f2937;
+      --cyan: #38bdf8;
+      --green: #4ade80;
+      --pink: #f472b6;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Top Control Bar */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 18px; background: rgba(17, 24, 39, 0.9); border-bottom: 1px solid var(--border);
+      gap: 10px; flex-wrap: wrap; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.5px; color: var(--cyan); }
+    .pill {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      background: #1e293b; color: var(--green); border: 1px solid #334155;
+    }
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: #1e293b; color: var(--text); border: 1px solid #334155;
+      padding: 8px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 13px;
+      transition: all 0.15s ease;
+    }
+    button:hover { border-color: var(--cyan); }
+    button.active { background: #0284c7; border-color: var(--cyan); color: #fff; }
+    button.wake-on { background: #15803d; border-color: var(--green); color: #fff; box-shadow: 0 0 14px rgba(74, 222, 128, 0.35); }
+
+    /* Main Robot Face Stage */
+    .stage {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      position: relative; padding: 16px;
+    }
+    .face-box {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 28px; transition: transform 0.25s ease;
+    }
+    .eyes { display: flex; gap: 76px; align-items: center; }
+    .eye {
+      width: 112px; height: 128px; background: var(--cyan); border-radius: 42px;
+      box-shadow: 0 0 38px rgba(56, 189, 248, 0.55);
+      position: relative; transition: all 0.22s ease;
+      animation: blink 4.8s infinite;
+    }
+    .eye::after {
+      content: ""; position: absolute; top: 20px; left: 24px;
+      width: 26px; height: 26px; background: #ffffff; border-radius: 50%; opacity: 0.9;
+    }
+    @keyframes blink {
+      0%, 94%, 100% { transform: scaleY(1); }
+      97% { transform: scaleY(0.08); }
+    }
+
+    /* Happy / Smile Expression */
+    .face-box.happy .eye {
+      height: 62px; border-radius: 60px 60px 16px 16px; background: var(--green);
+      box-shadow: 0 0 40px rgba(74, 222, 128, 0.65);
+    }
+    .face-box.excited .eye {
+      transform: scale(1.1); background: #a78bfa; box-shadow: 0 0 42px rgba(167, 139, 250, 0.65);
+    }
+    .face-box.listening .eye {
+      box-shadow: 0 0 48px rgba(74, 222, 128, 0.85); border: 3px solid #ffffff;
+    }
+
+    .mouth {
+      width: 96px; height: 26px; border-bottom: 7px solid var(--cyan);
+      border-radius: 0 0 50px 50px; transition: all 0.2s ease;
+    }
+    .face-box.happy .mouth {
+      width: 132px; height: 48px; border-bottom: 9px solid var(--green);
+      border-radius: 0 0 80px 80px;
+    }
+    .face-box.speaking .mouth {
+      animation: talk 0.24s infinite alternate;
+    }
+    @keyframes talk {
+      from { height: 16px; width: 84px; }
+      to { height: 42px; width: 108px; }
+    }
+
+    .status-banner {
+      margin-top: 10px; font-size: 14px; color: var(--green); font-weight: 600;
+      min-height: 22px; text-align: center;
+    }
+    .subtitle {
+      max-width: 720px; text-align: center; font-size: 19px; line-height: 1.45;
+      color: var(--text); background: rgba(17, 24, 39, 0.78); border: 1px solid var(--border);
+      padding: 14px 22px; border-radius: 16px; margin-top: 8px;
+    }
+
+    /* Bottom Quick Input */
+    .bottom-bar {
+      display: flex; gap: 10px; padding: 12px 18px; background: var(--panel);
+      border-top: 1px solid var(--border); z-index: 20;
+    }
+    .bottom-bar input {
+      flex: 1; background: #0f172a; border: 1px solid #334155; color: var(--text);
+      padding: 11px 14px; border-radius: 12px; font-size: 15px; outline: none;
+    }
+    .bottom-bar input:focus { border-color: var(--cyan); }
+
+    /* Toggleable Camera / YOLO Window */
+    .cam-card {
+      position: absolute; bottom: 76px; left: 18px; width: 320px;
+      background: var(--panel); border: 1px solid var(--cyan); border-radius: 14px;
+      overflow: hidden; box-shadow: 0 12px 30px rgba(0,0,0,0.6); display: none; z-index: 25;
+    }
+    .cam-card.open { display: block; }
+    .cam-card img { width: 100%; display: block; }
+    .cam-card .cam-cap { padding: 8px 12px; font-size: 12px; color: var(--cyan); }
+
+    /* Slide-out Calibration Side Panel */
+    .calib-drawer {
+      position: fixed; top: 0; right: -400px; width: 380px; height: 100vh;
+      background: #0f172a; border-left: 1px solid var(--cyan); padding: 18px;
+      overflow-y: auto; transition: right 0.25s ease; z-index: 50;
+      box-shadow: -12px 0 36px rgba(0,0,0,0.7);
+    }
+    .calib-drawer.open { right: 0; }
+    .calib-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .field { margin-bottom: 13px; }
+    .field label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    .field input[type="range"], .field select { width: 100%; }
+    .save-btn { width: 100%; background: #16a34a; border-color: var(--green); color: #fff; padding: 11px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="brand">
+      <span>GIZMO OS v7</span>
+      <span class="pill" id="modeBadge">SIMULATION</span>
+    </div>
+    <div class="controls">
+      <button id="wakeBtn" class="wake-on" onclick="toggleWakeMode()">Hey Gizmo: ON</button>
+      <button id="langHinglish" class="active" onclick="setLang('hinglish')">Hinglish</button>
+      <button id="langEnglish" onclick="setLang('english')">English</button>
+      <button id="camBtn" onclick="toggleCamera()">Camera / YOLO</button>
+      <button onclick="openCalib()">Calibrate</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="face-box" id="faceBox">
+      <div class="eyes">
+        <div class="eye"></div>
+        <div class="eye"></div>
+      </div>
+      <div class="mouth"></div>
+    </div>
+    <div class="status-banner" id="wakeStatus">Listening for "Hey Gizmo"...</div>
+    <div class="subtitle" id="subtitle">Bolo "Hey Gizmo" ya neeche command type karo!</div>
+
+    <div class="cam-card" id="camCard">
+      <img id="camFeed" src="" alt="YOLO Vision Feed" />
+      <div class="cam-cap" id="camSummary">YOLOv8 Vision Ready</div>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <input id="textInput" type="text" placeholder='Say "Hey Gizmo, grab the bottle" or type here...' onkeydown="if(event.key==='Enter') sendManual()" />
+    <button class="active" onclick="sendManual()">Send</button>
+  </div>
+
+  <!-- Slide-out Calibration Side Panel -->
+  <div class="calib-drawer" id="calibDrawer">
+    <div class="calib-header">
+      <h3 style="color: var(--cyan);">Servo & Reach Calibration</h3>
+      <button onclick="closeCalib()">Close</button>
+    </div>
+
+    <div class="field">
+      <label>Cute Voice Preset</label>
+      <select id="voice_preset">
+        <option value="en-US-AnaNeural">Ana (Cute Animated Robot Voice)</option>
+        <option value="en-IN-NeerjaNeural">Neerja (Natural Hinglish Voice)</option>
+        <option value="en-GB-MaisieNeural">Maisie (Bright Cute Voice)</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label><span>Ch 0: Steering Center</span><span id="val_steering_center">90</span></label>
+      <input type="range" id="steering_center" min="40" max="140" value="90" oninput="liveServo(0, 'steering_center', this.value)" />
+    </div>
+    <div class="field">
+      <label><span>Ch 0: Steering Left</span><span id="val_steering_left">55</span></label>
+      <input type="range" id="steering_left" min="20" max="90" value="55" oninput="liveServo(0, 'steering_left', this.value)" />
+    </div>
+    <div class="field">
+      <label><span>Ch 0: Steering Right</span><span id="val_steering_right">125</span></label>
+      <input type="range" id="steering_right" min="90" max="160" value="125" oninput="liveServo(0, 'steering_right', this.value)" />
+    </div>
+    <div class="field">
+      <label><span>Ch 1: Arm Base Home</span><span id="val_arm_base_home">90</span></label>
+      <input type="range" id="arm_base_home" min="0" max="180" value="90" oninput="liveServo(1, 'arm_base_home', this.value)" />
+    </div>
+    <div class="field">
+      <label><span>Ch 2: Shoulder Home</span><span id="val_arm_shoulder_home">115</span></label>
+      <input type="range" id="arm_shoulder_home" min="10" max="170" value="115" oninput="liveServo(2, 'arm_shoulder_home', this.value)" />
+    </div>
+    <div class="field">
+      <label><span>Ch 3: Elbow Home</span><span id="val_arm_elbow_home">65</span></label>
+      <input type="range" id="arm_elbow_home" min="10" max="170" value="65" oninput="liveServo(3, 'arm_elbow_home', this.value)" />
+    </div>
+    <div class="field">
+      <label><span>Ch 4: Gripper Open</span><span id="val_gripper_open">35</span></label>
+      <input type="range" id="gripper_open" min="0" max="120" value="35" oninput="liveServo(4, 'gripper_open', this.value)" />
+    </div>
+    <div class="field">
+      <label><span>Ch 4: Gripper Closed</span><span id="val_gripper_closed">125</span></label>
+      <input type="range" id="gripper_closed" min="40" max="180" value="125" oninput="liveServo(4, 'gripper_closed', this.value)" />
+    </div>
+    <div class="field">
+      <label><span>Min Arm Reach (cm)</span><span id="val_min_reach_cm">12</span></label>
+      <input type="range" id="min_reach_cm" min="5" max="25" value="12" oninput="document.getElementById('val_min_reach_cm').innerText=this.value" />
+    </div>
+    <div class="field">
+      <label><span>Max Arm Reach (cm)</span><span id="val_max_reach_cm">28</span></label>
+      <input type="range" id="max_reach_cm" min="15" max="45" value="28" oninput="document.getElementById('val_max_reach_cm').innerText=this.value" />
+    </div>
+
+    <button class="save-btn" onclick="saveCalibration()">Save Calibration</button>
+    <p id="calibMsg" style="font-size: 12px; color: var(--green); margin-top: 8px; text-align: center;"></p>
+  </div>
+
+  <script>
+    let currentLang = "hinglish";
+    let wakeEnabled = true;
+    let isSpeaking = false;
+    let activeConversationUntil = 0;
+    let recognition = null;
+    let camOpen = false;
+
+    const faceBox = document.getElementById("faceBox");
+    const subtitle = document.getElementById("subtitle");
+    const wakeStatus = document.getElementById("wakeStatus");
+
+    function setEmotion(emotion) {
+      faceBox.classList.remove("happy", "excited", "curious", "neutral");
+      if (emotion) faceBox.classList.add(emotion);
+    }
+
+    function setLang(lang) {
+      currentLang = lang;
+      document.getElementById("langHinglish").classList.toggle("active", lang === "hinglish");
+      document.getElementById("langEnglish").classList.toggle("active", lang === "english");
+    }
+
+    // Continuous Hands-Free "Hey Gizmo" Wake-Word Engine
+    function initWakeListener() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        wakeStatus.innerText = "SpeechRecognition not supported in this browser — use text box below.";
+        return;
+      }
+      recognition = new SpeechRec();
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.lang = "en-IN";
+
+      recognition.onstart = () => {
+        if (!isSpeaking && wakeEnabled) {
+          faceBox.classList.add("listening");
+          wakeStatus.innerText = 'Listening for "Hey Gizmo"...';
+        }
+      };
+
+      recognition.onresult = (event) => {
+        if (isSpeaking || !wakeEnabled) return;
+        const last = event.results[event.results.length - 1];
+        if (!last.isFinal) return;
+        const transcript = last[0].transcript.trim();
+        const lower = transcript.toLowerCase();
+
+        // Match "hey gizmo", "hi gizmo", "ok gizmo", "gizmo", or follow-up within 12s
+        const wakeRegex = /(hey|hi|hello|ok|okay|oye|sun)?\s*(gizmo|gismo|jizmo)/i;
+        const inFollowUpWindow = Date.now() < activeConversationUntil;
+
+        if (wakeRegex.test(lower) || inFollowUpWindow) {
+          const cleaned = transcript.replace(wakeRegex, "").replace(/^[,.\s!?-]+/, "").trim();
+          if (!cleaned) {
+            setEmotion("happy");
+            const greet = currentLang === "hinglish" ? "Haan bolo! Main sun raha hoon!" : "Yes! I am listening!";
+            subtitle.innerText = greet;
+            activeConversationUntil = Date.now() + 14000;
+            speakCute(greet);
+          } else {
+            activeConversationUntil = Date.now() + 14000;
+            sendCommand(cleaned);
+          }
+        }
+      };
+
+      recognition.onend = () => {
+        faceBox.classList.remove("listening");
+        // Auto-restart continuous listening unless currently speaking or toggled off
+        if (wakeEnabled && !isSpeaking) {
+          setTimeout(() => { try { recognition.start(); } catch (e) {} }, 220);
+        }
+      };
+
+      recognition.onerror = () => {
+        if (wakeEnabled && !isSpeaking) {
+          setTimeout(() => { try { recognition.start(); } catch (e) {} }, 600);
+        }
+      };
+
+      if (wakeEnabled) {
+        try { recognition.start(); } catch (e) {}
+      }
+    }
+
+    function toggleWakeMode() {
+      wakeEnabled = !wakeEnabled;
+      const btn = document.getElementById("wakeBtn");
+      btn.innerText = wakeEnabled ? "Hey Gizmo: ON" : "Hey Gizmo: OFF";
+      btn.classList.toggle("wake-on", wakeEnabled);
+      if (wakeEnabled) {
+        wakeStatus.innerText = 'Listening for "Hey Gizmo"...';
+        try { recognition && recognition.start(); } catch (e) {}
+      } else {
+        wakeStatus.innerText = "Hands-free wake word paused.";
+        faceBox.classList.remove("listening");
+        try { recognition && recognition.stop(); } catch (e) {}
+      }
+    }
+
+    // Cute Neural Voice Playback (edge-tts backend with high-pitch browser fallback)
+    async function speakCute(text) {
+      isSpeaking = true;
+      try { recognition && recognition.stop(); } catch (e) {}
+      faceBox.classList.remove("listening");
+      faceBox.classList.add("speaking");
+      wakeStatus.innerText = "GIZMO speaking...";
+
+      const finishSpeaking = () => {
+        isSpeaking = false;
+        faceBox.classList.remove("speaking");
+        if (wakeEnabled) {
+          wakeStatus.innerText = 'Listening for "Hey Gizmo"...';
+          setTimeout(() => { try { recognition && recognition.start(); } catch (e) {} }, 250);
+        }
+      };
+
+      try {
+        const res = await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text })
+        });
+        if (res.ok && res.headers.get("content-type")?.includes("audio")) {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          audio.onended = () => { URL.revokeObjectURL(url); finishSpeaking(); };
+          audio.onerror = () => { URL.revokeObjectURL(url); fallbackBrowserSpeech(text, finishSpeaking); };
+          await audio.play();
+          return;
+        }
+      } catch (e) {}
+
+      fallbackBrowserSpeech(text, finishSpeaking);
+    }
+
+    function fallbackBrowserSpeech(text, done) {
+      if (!("speechSynthesis" in window)) { done(); return; }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.pitch = 1.32; // Cute higher robot pitch
+      u.rate = 1.04;
+      u.onend = done;
+      u.onerror = done;
+      window.speechSynthesis.speak(u);
+    }
+
+    async function sendCommand(msg) {
+      subtitle.innerText = "You: " + msg;
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg, lang: currentLang })
+      });
+      const data = await res.json();
+      setEmotion(data.emotion || "happy");
+      subtitle.innerText = data.reply;
+      if (data.vision_summary) {
+        document.getElementById("camSummary").innerText = data.vision_summary;
+      }
+      speakCute(data.reply);
+    }
+
+    function sendManual() {
+      const inp = document.getElementById("textInput");
+      const val = inp.value.trim();
+      if (!val) return;
+      inp.value = "";
+      sendCommand(val);
+    }
+
+    async function toggleCamera() {
+      camOpen = !camOpen;
+      const card = document.getElementById("camCard");
+      const feed = document.getElementById("camFeed");
+      document.getElementById("camBtn").classList.toggle("active", camOpen);
+      const res = await fetch("/api/vision_toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: camOpen })
+      });
+      const data = await res.json();
+      document.getElementById("camSummary").innerText = data.summary;
+      if (camOpen) {
+        feed.src = "/video_feed?t=" + Date.now();
+        card.classList.add("open");
+      } else {
+        card.classList.remove("open");
+        feed.src = "";
+      }
+    }
+
+    async function openCalib() {
+      const res = await fetch("/api/calibrate");
+      const cal = await res.json();
+      for (const [k, v] of Object.entries(cal)) {
+        const el = document.getElementById(k);
+        if (el) el.value = v;
+        const lbl = document.getElementById("val_" + k);
+        if (lbl) lbl.innerText = v;
+      }
+      document.getElementById("calibDrawer").classList.add("open");
+    }
+
+    function closeCalib() {
+      document.getElementById("calibDrawer").classList.remove("open");
+    }
+
+    async function liveServo(ch, key, val) {
+      document.getElementById("val_" + key).innerText = val;
+      await fetch("/api/calibrate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ test_servo: { channel: ch, angle: parseInt(val) } })
+      });
+    }
+
+    async function saveCalibration() {
+      const keys = [
+        "steering_center", "steering_left", "steering_right",
+        "arm_base_home", "arm_shoulder_home", "arm_elbow_home",
+        "gripper_open", "gripper_closed", "min_reach_cm", "max_reach_cm"
+      ];
+      const payload = { voice_preset: document.getElementById("voice_preset").value };
+      keys.forEach(k => payload[k] = parseFloat(document.getElementById(k).value));
+      await fetch("/api/calibrate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const msg = document.getElementById("calibMsg");
+      msg.innerText = "Saved to calibration.json!";
+      setTimeout(() => msg.innerText = "", 2500);
+    }
+
+    window.addEventListener("load", async () => {
+      try {
+        const res = await fetch("/api/status");
+        const st = await res.json();
+        document.getElementById("modeBadge").innerText = st.simulation ? "SIMULATION" : "REAL HARDWARE";
+      } catch (e) {}
+      initWakeListener();
+    });
+  </script>
+</body>
+</html>

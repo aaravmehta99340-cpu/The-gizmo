@@ -1,0 +1,9 @@
+{
+  "steer_center": 90,
+  "steer_left": 68,
+  "steer_right": 112,
+  "arm_base": 90,
+  "arm_elbow": 90,
+  "gripper_open": 60,
+  "gripper_close": 125
+}

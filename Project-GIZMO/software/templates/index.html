@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GIZMO — AI Retrieval Rover Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #4ade80;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .feed {
+      width: 100%;
+      border-radius: 10px;
+      background: #020617;
+      border: 1px solid var(--border);
+      display: block;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+    button, select, input {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.92rem;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { border-color: var(--accent); }
+    .primary { background: #0284c7; border-color: #0ea5e9; }
+    .face {
+      font-size: 2.2rem;
+      text-align: center;
+      padding: 12px;
+      border-radius: 10px;
+      background: #020617;
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .log {
+      min-height: 110px;
+      max-height: 220px;
+      overflow-y: auto;
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 0.9rem;
+      line-height: 1.45;
+      margin-top: 10px;
+    }
+    .pill { color: var(--ok); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>GIZMO AI Retrieval Rover</h1>
+        <div class="sub">Idea by Aarav Mehta • YOLOv8 Vision + Gemini API + Ackermann & Arm Control</div>
+      </div>
+      <div class="pill" id="statusPill">Status: Ready</div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <img class="feed" src="/video_feed" alt="GIZMO Vision Feed" />
+        <div class="row">
+          <button class="primary" onclick="toggleCam()">Toggle Camera</button>
+          <button onclick="sendDrive('forward')">Forward</button>
+          <button onclick="sendDrive('left')">Left</button>
+          <button onclick="sendDrive('stop')">Stop</button>
+          <button onclick="sendDrive('right')">Right</button>
+          <button onclick="sendDrive('backward')">Reverse</button>
+          <button class="primary" onclick="smartGrab()">Smart Grab</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="face" id="faceBox"><span id="faceArt">( •ᴗ• )</span> <span id="emotionLabel" style="font-size:0.95rem;color:#94a3b8;">neutral</span></div>
+        <div class="row" style="margin-top:0;">
+          <select id="langSelect">
+            <option value="hinglish">Hinglish</option>
+            <option value="english">English</option>
+          </select>
+          <button onclick="startVoice()">Hey Gizmo (Mic)</button>
+        </div>
+        <div class="row">
+          <input id="msgInput" type="text" placeholder="Ask Gizmo or say 'grab bottle'..." style="flex:1;" onkeydown="if(event.key==='Enter') sendChat()" />
+          <button class="primary" onclick="sendChat()">Send</button>
+        </div>
+        <div class="log" id="chatLog"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const faces = {
+      neutral: "( •ᴗ• )",
+      happy: "( ^ᴗ^ )",
+      excited: "( ★ᴗ★ )",
+      curious: "( °o° )"
+    };
+
+    function appendLog(sender, text) {
+      const log = document.getElementById("chatLog");
+      const div = document.createElement("div");
+      div.textContent = sender + ": " + text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function speak(text, lang) {
+      if (!("speechSynthesis" in window)) return;
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang === "hinglish" ? "hi-IN" : "en-US";
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    }
+
+    function setEmotion(emo) {
+      document.getElementById("faceArt").textContent = faces[emo] || faces.neutral;
+      document.getElementById("emotionLabel").textContent = emo || "neutral";
+    }
+
+    async function toggleCam() {
+      const r = await fetch("/api/camera/toggle", { method: "POST" });
+      const d = await r.json();
+      appendLog("System", "Camera " + (d.camera_enabled ? "ON" : "OFF") + " — " + d.vision_summary);
+    }
+
+    async function sendDrive(direction) {
+      const r = await fetch("/api/drive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ direction })
+      });
+      const d = await r.json();
+      appendLog("Drive", d.message);
+    }
+
+    async function smartGrab() {
+      const r = await fetch("/api/grab", { method: "POST" });
+      const d = await r.json();
+      appendLog("Arm", (d.notes || []).join(" "));
+    }
+
+    async function sendChat() {
+      const input = document.getElementById("msgInput");
+      const message = input.value.trim();
+      if (!message) return;
+      const lang = document.getElementById("langSelect").value;
+      input.value = "";
+      appendLog("You", message);
+
+      const r = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, lang })
+      });
+      const d = await r.json();
+      if (d.reply) {
+        appendLog("GIZMO", d.reply);
+        setEmotion(d.emotion);
+        speak(d.reply, lang);
+      }
+    }
+
+    function startVoice() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        appendLog("Voice", "SpeechRecognition not supported in this browser; use text input.");
+        return;
+      }
+      const rec = new SR();
+      const lang = document.getElementById("langSelect").value;
+      rec.lang = lang === "hinglish" ? "hi-IN" : "en-US";
+      rec.onresult = (e) => {
+        let transcript = e.results[0][0].transcript || "";
+        transcript = transcript.replace(/^hey\s+gizmo[,\s]*/i, "").trim() || transcript;
+        document.getElementById("msgInput").value = transcript;
+        sendChat();
+      };
+      rec.start();
+    }
+  </script>
+</body>
+</html>

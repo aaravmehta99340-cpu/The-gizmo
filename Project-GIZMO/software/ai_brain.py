@@ -14,7 +14,10 @@ class GizmoBrain:
 
     def detect_emotion(self, user_text, reply_text):
         t = (user_text + " " + reply_text).lower()
-        praise_words = ["good", "great", "awesome", "smart", "cute", "nice", "shabash", "mast", "badhiya", "love", "best", "amazing"]
+        praise_words = [
+            "good", "great", "awesome", "smart", "cute", "nice",
+            "shabash", "mast", "badhiya", "love", "best", "amazing",
+        ]
         if any(w in t for w in praise_words):
             return "happy"
         if any(w in t for w in ["grab", "pick", "utha", "pakad", "forward", "back", "left", "right", "chalo"]):
@@ -70,10 +73,9 @@ class GizmoBrain:
             try:
                 res = self.client.models.generate_content(
                     model="gemini-2.5-flash",
-                    contents=f"{system_prompt}
-User said: {user_text}",
+                    contents=f"{system_prompt}\nUser said: {user_text}",
                 )
-                reply = res.text.strip()
+                reply = (res.text or "").strip()
             except Exception as e:
                 print(f"[Gemini Fallback] {e}")
 

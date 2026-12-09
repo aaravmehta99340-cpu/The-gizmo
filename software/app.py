@@ -1,3 +1,4 @@
+import atexit
 import os
 try:
     from dotenv import load_dotenv
@@ -23,6 +24,14 @@ app = Flask(__name__)
 hw = GizmoHardware()
 vision = GizmoVision()
 brain = GizmoBrain()
+
+
+def _cleanup():
+    vision.cleanup()
+    hw.cleanup()
+
+
+atexit.register(_cleanup)
 
 
 @app.route("/")
@@ -55,8 +64,17 @@ def api_status():
         "camera_enabled": vision.enabled,
         "camera_error": vision.camera_error,
         "vision_summary": vision.get_summary(),
-        "detections": vision.latest_detections,
+        "detections": vision.get_latest_detections(),
         "hardware": hw.get_state(),
+        "pinout": hw.get_pinout(),
+    })
+
+
+@app.route("/api/pinout")
+def api_pinout():
+    return jsonify({
+        "hardware_mode": hw.get_hardware_mode(),
+        "pinout": hw.get_pinout(),
     })
 
 
@@ -76,7 +94,10 @@ def api_camera_toggle():
 def api_drive():
     data = request.get_json(silent=True) or {}
     if "speed" in data and data["speed"] is not None:
-        hw.set_speed(data["speed"])
+        try:
+            hw.set_speed(data["speed"])
+        except (ValueError, TypeError):
+            return jsonify({"error": "Invalid speed value"}), 400
     direction = str(data.get("direction", "stop")).lower()
     if direction == "stop":
         hw.stop()
@@ -91,8 +112,13 @@ def api_grab():
     data = request.get_json(silent=True) or {}
     dist = data.get("distance_cm", None)
     if dist is None:
-        dist = vision.get_primary_distance()
-    notes = hw.smart_grab(float(dist))
+        dist_val = vision.get_primary_distance()
+    else:
+        try:
+            dist_val = float(dist)
+        except (ValueError, TypeError):
+            return jsonify({"error": "Invalid distance_cm value"}), 400
+    notes = hw.smart_grab(dist_val)
     return jsonify({"notes": notes, "hardware": hw.get_state()})
 
 
@@ -102,6 +128,7 @@ def api_calibrate():
         return jsonify({
             "calibration": hw.get_calibration(),
             "hardware": hw.get_state(),
+            "pinout": hw.get_pinout(),
         })
 
     data = request.get_json(silent=True) or {}
@@ -115,7 +142,11 @@ def api_calibrate():
         })
 
     save = bool(data.get("save", False))
-    res = hw.apply_calibration(data, save=save)
+    try:
+        res = hw.apply_calibration(data, save=save)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid calibration angle value"}), 400
+
     msg = "Calibration saved to calibration.json." if res["saved"] else "Calibration applied live."
     return jsonify({
         "message": msg,
@@ -141,5 +172,6 @@ def api_chat():
 if __name__ == "__main__":
     host = os.getenv("FLASK_HOST", "0.0.0.0")
     port = int(os.getenv("FLASK_PORT", "5000"))
-    print(f"[GIZMO] Open http://127.0.0.1:{port} in Chrome or Edge")
+    print(f"[GIZMO v10] Mode: {hw.get_hardware_mode()}")
+    print(f"[GIZMO v10] Open http://127.0.0.1:{port} in Chrome or Edge")
     app.run(host=host, port=port, debug=False, threaded=True)

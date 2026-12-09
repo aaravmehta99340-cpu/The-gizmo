@@ -1,4 +1,10 @@
 import os
+import re
+
+
+def _has_word(text, words):
+    pattern = r"\b(?:" + "|".join(re.escape(w) for w in words) + r")\b"
+    return bool(re.search(pattern, text))
 
 
 class GizmoBrain:
@@ -18,28 +24,35 @@ class GizmoBrain:
             "good", "great", "awesome", "smart", "cute", "nice",
             "shabash", "mast", "badhiya", "love", "best", "amazing",
         ]
-        if any(w in t for w in praise_words):
+        if _has_word(t, praise_words):
             return "happy"
-        if any(w in t for w in ["grab", "pick", "utha", "pakad", "forward", "back", "left", "right", "chalo"]):
+        if _has_word(t, ["grab", "pick", "utha", "pakad", "forward", "backward", "reverse", "left", "right", "chalo"]):
             return "excited"
-        if any(w in t for w in ["who", "what", "kaise", "kyun", "explain", "batao"]):
+        if _has_word(t, ["who", "what", "kaise", "kyun", "explain", "batao"]):
             return "curious"
         return "neutral"
 
     def detect_action(self, user_text):
-        t = user_text.lower()
-        if any(w in t for w in ["grab", "pick", "fetch", "utha", "pakad", "le aao", "bottle"]):
-            return "grab"
-        if any(w in t for w in ["forward", "aage", "ahead"]):
-            return "forward"
-        if any(w in t for w in ["back", "reverse", "peeche"]):
-            return "backward"
-        if any(w in t for w in ["left", "baaye"]):
-            return "left"
-        if any(w in t for w in ["right", "daaye"]):
-            return "right"
-        if any(w in t for w in ["stop", "ruko", "halt"]):
+        t = user_text.lower().strip()
+        # Check stop first so emergency stop always wins over other words
+        if _has_word(t, ["stop", "ruko", "halt", "freeze"]):
             return "stop"
+
+        # Ignore simple negated commands (e.g., "don't grab", "mat utha")
+        if re.search(r"\b(don't|do not|dont|mat|nahi|never)\s+(grab|pick|fetch|utha|pakad|move|go|turn)\b", t):
+            return None
+
+        # Require an actual action verb for grab (not just mentioning "bottle" in a question)
+        if _has_word(t, ["grab", "pick", "fetch", "utha", "uthao", "pakad", "pakdo", "le aao"]):
+            return "grab"
+        if _has_word(t, ["forward", "aage", "ahead"]):
+            return "forward"
+        if _has_word(t, ["back", "backward", "reverse", "peeche"]):
+            return "backward"
+        if _has_word(t, ["left", "baaye"]):
+            return "left"
+        if _has_word(t, ["right", "daaye"]):
+            return "right"
         return None
 
     def respond(self, user_text, lang, vision_summary, hw, vision):
@@ -71,16 +84,24 @@ class GizmoBrain:
         reply = None
         if self.client:
             try:
+                from google.genai import types
                 res = self.client.models.generate_content(
                     model="gemini-2.5-flash",
-                    contents=f"{system_prompt}\nUser said: {user_text}",
+                    contents=f"User said: {user_text}",
+                    config=types.GenerateContentConfig(system_instruction=system_prompt),
                 )
                 reply = (res.text or "").strip()
             except Exception as e:
                 print(f"[Gemini Fallback] {e}")
 
         if not reply:
-            if action == "grab":
+            if action == "stop":
+                reply = (
+                    "Theek hai! Main turant ruk gaya hoon!"
+                    if lang == "hinglish"
+                    else "Got it! Stopping all motors right now!"
+                )
+            elif action == "grab":
                 reply = (
                     f"Yay! Maine object lock kar liya hai aur arm se safely utha liya! ({vision_summary})"
                     if lang == "hinglish"
@@ -92,7 +113,7 @@ class GizmoBrain:
                     if lang == "hinglish"
                     else f"On it! Moving {action} right now!"
                 )
-            elif any(w in user_text.lower() for w in ["good", "cute", "smart", "awesome", "badhiya", "mast", "shabash"]):
+            elif _has_word(user_text.lower(), ["good", "cute", "smart", "awesome", "badhiya", "mast", "shabash"]):
                 reply = (
                     "Hehe thank you! Tumhari tareef sun kar meri battery 100% charge ho gayi!"
                     if lang == "hinglish"

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GIZMO — Expressive Face & Rover OS</title>
+  <title>GIZMO — Expressive Face & Rover OS (v10)</title>
   <style>
     :root {
       --bg: #050814;
@@ -371,7 +371,7 @@
     <div class="topbar">
       <div class="brand">
         <h1>GIZMO</h1>
-        <span>Idea by Aarav Mehta</span>
+        <span>v10 • Idea by Aarav Mehta</span>
       </div>
 
       <div class="toolbar">
@@ -380,7 +380,7 @@
           <option value="english">English</option>
         </select>
         <button id="wakeBtn" onclick="toggleWakeWord()">Hey Gizmo: OFF</button>
-        <button onclick="pushToTalk()">Push-to-Talk</button>
+        <button id="pttBtn" onclick="pushToTalk()">Push-to-Talk</button>
         <button class="primary" onclick="openDashboard()">Camera & Dashboard</button>
         <button onclick="openCalibration()">Calibrate Servos</button>
       </div>
@@ -424,7 +424,7 @@
             <button id="camToggleBtn" class="primary" onclick="toggleCamera()">Camera ON / OFF</button>
             <button class="primary" onclick="smartGrab()">Smart Grab</button>
             <label style="font-size:0.85rem;color:var(--muted);display:flex;align-items:center;gap:6px;">
-              Speed <input id="speedSlider" type="range" min="25" max="100" value="65" style="width:90px;" /> <span id="speedVal">65%</span>
+              Speed <input id="speedSlider" type="range" min="20" max="100" value="65" style="width:90px;" /> <span id="speedVal">65%</span>
             </label>
           </div>
         </div>
@@ -450,7 +450,7 @@
 
   <!-- Servo Calibration Overlay (Hidden until button clicked) -->
   <div class="overlay" id="calOverlay" onclick="if(event.target===this) closeCalibration()">
-    <div class="modal" style="max-width:740px;">
+    <div class="modal" style="max-width:760px;">
       <div class="modal-head">
         <h2>Servo Calibration Panel</h2>
         <button onclick="closeCalibration()">Close</button>
@@ -474,6 +474,10 @@
           <input type="range" id="arm_base" min="0" max="180" value="90" oninput="onCalSlide(this)" />
         </div>
         <div class="cal-item">
+          <label><span>Arm Shoulder Home</span><strong id="v_arm_shoulder">90°</strong></label>
+          <input type="range" id="arm_shoulder" min="0" max="180" value="90" oninput="onCalSlide(this)" />
+        </div>
+        <div class="cal-item">
           <label><span>Arm Elbow Home</span><strong id="v_arm_elbow">90°</strong></label>
           <input type="range" id="arm_elbow" min="0" max="180" value="90" oninput="onCalSlide(this)" />
         </div>
@@ -495,6 +499,7 @@
         <button class="danger" onclick="runCalPreset('reset')">Reset Defaults</button>
       </div>
       <div class="telemetry" id="calStatus" style="margin-top:12px;">Adjust sliders to test live angles, then click Save Calibration.</div>
+      <div class="telemetry" id="pinoutBox" style="margin-top:8px;">Loading hardware pinout...</div>
     </div>
   </div>
 
@@ -508,6 +513,7 @@
     const speechBubble = document.getElementById("speechBubble");
     const wakeStatus = document.getElementById("wakeStatus");
     const wakeBtn = document.getElementById("wakeBtn");
+    const pttBtn = document.getElementById("pttBtn");
     const speedSlider = document.getElementById("speedSlider");
     const speedVal = document.getElementById("speedVal");
     speedSlider.oninput = () => { speedVal.textContent = speedSlider.value + "%"; };
@@ -554,6 +560,8 @@
     }
 
     let isSpeaking = false;
+    let speechToken = 0;
+    let speechGuardTimer = null;
 
     function speak(text, lang, onDone) {
       speechBubble.textContent = text;
@@ -561,46 +569,66 @@
         if (onDone) onDone();
         return;
       }
+
+      const myToken = ++speechToken;
+      clearTimeout(speechGuardTimer);
       isSpeaking = true;
+
       if (wakeActive && recognition) {
         try { recognition.abort(); } catch (_) {}
       }
+
       const prevEmo = faceWrap.getAttribute("data-emotion");
+      const restoreEmo = prevEmo === "speaking" ? "neutral" : prevEmo;
       setEmotion("speaking");
+
+      const finish = (errored) => {
+        if (myToken !== speechToken) return;
+        clearTimeout(speechGuardTimer);
+        isSpeaking = false;
+        setEmotion(errored ? "neutral" : restoreEmo);
+        if (wakeActive && !pttActive) restartWakeSoon(320);
+        if (onDone) onDone();
+      };
+
       const u = new SpeechSynthesisUtterance(text);
       u.lang = lang === "hinglish" ? "hi-IN" : "en-US";
       u.rate = 1.03;
-      u.onend = () => {
-        isSpeaking = false;
-        setEmotion(prevEmo === "speaking" ? "neutral" : prevEmo);
-        if (wakeActive) restartWakeSoon(300);
-        if (onDone) onDone();
-      };
-      u.onerror = () => {
-        isSpeaking = false;
-        setEmotion("neutral");
-        if (wakeActive) restartWakeSoon(400);
-        if (onDone) onDone();
-      };
+      u.onend = () => finish(false);
+      u.onerror = () => finish(true);
+
+      // Safety fallback in case browser speechSynthesis stalls without firing onend
+      const estMs = Math.max(4000, Math.min(18000, text.length * 95));
+      speechGuardTimer = setTimeout(() => finish(false), estMs);
+
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(u);
     }
 
     // ---- Dashboard & Camera Modal ----
     let feedTimer = null;
+    let statusPollTimer = null;
 
     function openDashboard() {
       document.getElementById("dashOverlay").classList.add("open");
       startVideoFeed();
       refreshStatus();
+      clearInterval(statusPollTimer);
+      statusPollTimer = setInterval(refreshStatus, 1500);
     }
 
     function closeDashboard() {
       document.getElementById("dashOverlay").classList.remove("open");
+      clearInterval(statusPollTimer);
+      statusPollTimer = null;
       stopVideoFeed();
     }
 
     function startVideoFeed() {
+      if (feedTimer) {
+        clearInterval(feedTimer);
+        feedTimer = null;
+      }
       const img = document.getElementById("videoFeed");
       img.onerror = () => {
         // Fallback to polling snapshots if browser drops MJPEG stream
@@ -627,59 +655,93 @@
       if (isFileProtocol) return;
       try {
         const r = await fetch("/api/status");
+        if (!r.ok) throw new Error("HTTP " + r.status);
         const d = await r.json();
         const hw = d.hardware || {};
         document.getElementById("camToggleBtn").textContent = d.camera_enabled ? "Camera: ON (Turn OFF)" : "Camera: OFF (Turn ON)";
         document.getElementById("telemetryBox").innerHTML =
           `<b>Vision:</b> ${d.vision_summary}<br>` +
-          `<b>Motion:</b> ${hw.motion} | <b>Speed:</b> ${hw.speed}% | <b>Steer:</b> ${hw.steering_angle}°<br>` +
-          `<b>Arm:</b> base ${hw.arm_base_angle}° / elbow ${hw.arm_elbow_angle}° / reach ${hw.arm_extended_cm} cm | <b>Gripper:</b> ${hw.gripper_open ? "Open" : "Closed"} (${hw.gripper_angle}°)`;
+          `<b>Mode:</b> ${hw.hardware_mode || "simulation"} | <b>Motion:</b> ${hw.motion} | <b>Speed:</b> ${hw.speed}% | <b>Steer:</b> ${hw.steering_angle}°<br>` +
+          `<b>Arm:</b> base ${hw.arm_base_angle}° / shoulder ${hw.arm_shoulder_angle}° / elbow ${hw.arm_elbow_angle}° / reach ${hw.arm_extended_cm} cm | <b>Gripper:</b> ${hw.gripper_open ? "Open" : "Closed"} (${hw.gripper_angle}°)`;
       } catch (e) {
         document.getElementById("telemetryBox").textContent = "Server not reachable. Make sure python app.py is running.";
       }
     }
 
     async function toggleCamera() {
-      const r = await fetch("/api/camera/toggle", { method: "POST" });
-      const d = await r.json();
-      logEvent("Camera", (d.camera_enabled ? "Live webcam ON" : "Standby mode") + (d.camera_error ? " — " + d.camera_error : ""));
-      startVideoFeed();
-      refreshStatus();
+      try {
+        const r = await fetch("/api/camera/toggle", { method: "POST" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const d = await r.json();
+        logEvent("Camera", (d.camera_enabled ? "Live webcam ON" : "Standby mode") + (d.camera_error ? " — " + d.camera_error : ""));
+        startVideoFeed();
+        refreshStatus();
+      } catch (e) {
+        logEvent("Error", "Camera toggle failed: " + e.message);
+      }
     }
 
     async function sendDrive(direction) {
-      const r = await fetch("/api/drive", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ direction, speed: Number(speedSlider.value) })
-      });
-      const d = await r.json();
-      logEvent("Drive", d.message);
-      refreshStatus();
+      try {
+        const r = await fetch("/api/drive", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ direction, speed: Number(speedSlider.value) })
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+        logEvent("Drive", d.message);
+        refreshStatus();
+      } catch (e) {
+        logEvent("Error", "Drive command failed: " + e.message);
+      }
     }
 
     async function smartGrab() {
       setEmotion("excited");
-      const r = await fetch("/api/grab", { method: "POST" });
-      const d = await r.json();
-      const text = (d.notes || []).join(" ");
-      logEvent("Arm", text);
-      speechBubble.textContent = text;
-      refreshStatus();
+      try {
+        const r = await fetch("/api/grab", { method: "POST" });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+        const text = (d.notes || []).join(" ");
+        logEvent("Arm", text);
+        speechBubble.textContent = text;
+        refreshStatus();
+      } catch (e) {
+        setEmotion("neutral");
+        logEvent("Error", "Smart Grab failed: " + e.message);
+      }
     }
 
     // ---- Servo Calibration Modal ----
-    const calKeys = ["steer_center", "steer_left", "steer_right", "arm_base", "arm_elbow", "gripper_open", "gripper_close"];
+    const calKeys = ["steer_center", "steer_left", "steer_right", "arm_base", "arm_shoulder", "arm_elbow", "gripper_open", "gripper_close"];
     let calDebounce = null;
+
+    function formatPinout(pinout, mode) {
+      if (!pinout) return "";
+      const l = pinout.l298n_bcm_gpio || {};
+      const p = pinout.pca9685_i2c_0x40 || {};
+      const a = pinout.arduino_serial_pins || {};
+      return (
+        `<b>Active Mode:</b> ${mode || "simulation"}<br>` +
+        `<b>Pi L298N (BCM):</b> IN1=${l.IN1}, IN2=${l.IN2}, IN3=${l.IN3}, IN4=${l.IN4}, ENA=${l.ENA}, ENB=${l.ENB}<br>` +
+        `<b>PCA9685 (0x40):</b> Ch0 Steer, Ch1 Base, Ch2 Shoulder, Ch3 Elbow, Ch4 Gripper (Pi SDA=GPIO2, SCL=GPIO3)<br>` +
+        `<b>Arduino Serial:</b> Steer=D${a.steering}, Base=D${a.arm_base}, Shoulder=D${a.arm_shoulder}, Elbow=D${a.arm_elbow}, Gripper=D${a.gripper}`
+      );
+    }
 
     async function openCalibration() {
       document.getElementById("calOverlay").classList.add("open");
       if (isFileProtocol) return;
       try {
         const r = await fetch("/api/calibrate");
+        if (!r.ok) throw new Error("HTTP " + r.status);
         const d = await r.json();
         fillCalibrationUI(d.calibration || {});
-      } catch (_) {}
+        document.getElementById("pinoutBox").innerHTML = formatPinout(d.pinout, (d.hardware || {}).hardware_mode);
+      } catch (e) {
+        document.getElementById("calStatus").textContent = "Could not load calibration from server.";
+      }
     }
 
     function closeCalibration() {
@@ -688,7 +750,7 @@
 
     function fillCalibrationUI(cal) {
       calKeys.forEach((k) => {
-        if (cal[k] !== undefined) {
+        if (cal[k] !== undefined && document.getElementById(k)) {
           document.getElementById(k).value = cal[k];
           document.getElementById("v_" + k).textContent = cal[k] + "°";
         }
@@ -708,28 +770,38 @@
     }
 
     async function saveCalibration(persist) {
-      const payload = collectCalibration();
-      payload.save = !!persist;
-      const r = await fetch("/api/calibrate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const d = await r.json();
-      document.getElementById("calStatus").textContent = d.message || "Updated.";
-      refreshStatus();
+      try {
+        const payload = collectCalibration();
+        payload.save = !!persist;
+        const r = await fetch("/api/calibrate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+        document.getElementById("calStatus").textContent = d.message || "Updated.";
+        refreshStatus();
+      } catch (e) {
+        document.getElementById("calStatus").textContent = "Calibration update failed: " + e.message;
+      }
     }
 
     async function runCalPreset(preset) {
-      const r = await fetch("/api/calibrate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ preset })
-      });
-      const d = await r.json();
-      fillCalibrationUI(d.calibration || {});
-      document.getElementById("calStatus").textContent = d.message || "Preset applied.";
-      refreshStatus();
+      try {
+        const r = await fetch("/api/calibrate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ preset })
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+        fillCalibrationUI(d.calibration || {});
+        document.getElementById("calStatus").textContent = d.message || "Preset applied.";
+        refreshStatus();
+      } catch (e) {
+        document.getElementById("calStatus").textContent = "Preset failed: " + e.message;
+      }
     }
 
     // ---- Chat ----
@@ -750,10 +822,13 @@
           body: JSON.stringify({ message, lang })
         });
         const d = await r.json();
+        if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
         if (d.reply) {
           logEvent("GIZMO", d.reply);
           setEmotion(d.emotion || "neutral");
           speak(d.reply, lang);
+        } else {
+          setEmotion("neutral");
         }
       } catch (e) {
         speechBubble.textContent = "Could not reach GIZMO server. Run python app.py first.";
@@ -765,6 +840,7 @@
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     let recognition = null;
     let wakeActive = false;
+    let pttActive = false;
     let awaitingCommand = false;
     let wakeRestartTimer = null;
     let commandTimeout = null;
@@ -805,14 +881,14 @@
 
     function restartWakeSoon(delayMs) {
       clearTimeout(wakeRestartTimer);
-      if (!wakeActive || isSpeaking) return;
+      if (!wakeActive || isSpeaking || pttActive) return;
       wakeRestartTimer = setTimeout(() => {
-        if (wakeActive && !isSpeaking) startWakeRecognizer();
+        if (wakeActive && !isSpeaking && !pttActive) startWakeRecognizer();
       }, delayMs);
     }
 
     function startWakeRecognizer() {
-      if (!SR || !wakeActive || isSpeaking) return;
+      if (!SR || !wakeActive || isSpeaking || pttActive) return;
       try {
         if (recognition) recognition.abort();
       } catch (_) {}
@@ -872,11 +948,11 @@
           wakeStatus.textContent = "Microphone permission blocked. Allow mic access in browser address bar.";
           return;
         }
-        if (wakeActive && !isSpeaking) restartWakeSoon(500);
+        if (wakeActive && !isSpeaking && !pttActive) restartWakeSoon(500);
       };
 
       rec.onend = () => {
-        if (wakeActive && !isSpeaking) restartWakeSoon(350);
+        if (wakeActive && !isSpeaking && !pttActive) restartWakeSoon(350);
       };
 
       try {
@@ -895,24 +971,63 @@
         wakeStatus.textContent = "Open http://127.0.0.1:5000 to use the microphone.";
         return;
       }
-      const wasWake = wakeActive;
-      if (wasWake && recognition) {
+      if (pttActive) return;
+
+      pttActive = true;
+      clearTimeout(wakeRestartTimer);
+      if (wakeActive && recognition) {
         try { recognition.abort(); } catch (_) {}
       }
+
       const rec = new SR();
       const lang = document.getElementById("langSelect").value;
       rec.lang = lang === "hinglish" ? "en-IN" : "en-US";
+      rec.continuous = false;
+      rec.interimResults = false;
+
+      let gotResult = false;
+      pttBtn.classList.add("listening");
       playChime();
       setEmotion("listening");
       wakeStatus.textContent = "Push-to-Talk listening...";
+
       rec.onresult = (e) => {
-        const transcript = (e.results[0][0].transcript || "").replace(WAKE_REGEX, "").trim();
-        if (transcript) sendChat(transcript);
+        const raw = (e.results[0][0].transcript || "").trim();
+        const cleaned = raw.replace(WAKE_REGEX, "").replace(/^[,.\s-]+/, "").trim();
+        if (cleaned) {
+          gotResult = true;
+          sendChat(cleaned);
+        } else if (raw) {
+          gotResult = true;
+          sendChat(raw);
+        }
       };
+
+      rec.onerror = (e) => {
+        wakeStatus.textContent = e.error === "not-allowed"
+          ? "Microphone permission blocked. Allow mic access in browser address bar."
+          : "Push-to-Talk stopped (" + e.error + ").";
+      };
+
       rec.onend = () => {
-        if (wasWake && !isSpeaking) restartWakeSoon(400);
+        pttActive = false;
+        pttBtn.classList.remove("listening");
+        if (!gotResult && !isSpeaking) {
+          setEmotion("neutral");
+          if (wakeActive) wakeStatus.textContent = 'Listening for "Hey Gizmo"...';
+        }
+        if (wakeActive && !isSpeaking) restartWakeSoon(400);
       };
-      rec.start();
+
+      try {
+        rec.start();
+      } catch (err) {
+        pttActive = false;
+        pttBtn.classList.remove("listening");
+        setEmotion("neutral");
+        wakeStatus.textContent = "Could not start microphone: " + err.message;
+        if (wakeActive && !isSpeaking) restartWakeSoon(500);
+      }
     }
   </script>
 </body>
